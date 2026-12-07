@@ -1,0 +1,13 @@
+[wrap-git]
+url = https://gitlab.freedesktop.org/wlroots/wlroots.git
+revision = 0.20
+# wlroots-avio.patch: host-output fullscreen/minimize control for app-kiosk, and request
+#   client-side decorations so the host WM (e.g. labwc) draws no titlebar over our own.
+# wlroots-avio-touch.patch: multi-output touch in the wayland backend (upstream pending).
+# wlroots-avio-dmabuf-linear.patch: always send LINEAR in linux-dmabuf v3 modifier events
+#   (upstream sends INVALID only for {INVALID,LINEAR}, which waylandsink 1.26 ignores).
+diff_files = wlroots-avio.patch, wlroots-avio-touch.patch, wlroots-avio-dmabuf-linear.patch
+
+[provide]
+dependency_names = wlroots-0.20
+wlroots-0.20 = wlroots

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#fff">
+<defs>
+<clipPath id="l"><rect x="0" y="0" width="12" height="24"/></clipPath>
+<clipPath id="r"><rect x="12" y="0" width="12" height="24"/></clipPath>
+<path id="outer" d="M12 0c-.6 0-1.11.32-1.39.8L.48 18.4a1.6 1.6 0 0 0 1.39 2.4h2l7.7-13.58.43-.77 8.13 14.35h2a1.6 1.6 0 0 0 1.39-2.4L13.39.8A1.6 1.6 0 0 0 12 0z"/>
+<path id="inner" d="M12 7.47l-9.07 16 .54.53L12 20.8l8.53 3.2.54-.53z"/>
+</defs>
+<use href="#outer" clip-path="url(#l)" fill-opacity="0.66"/>
+<use href="#outer" clip-path="url(#r)" fill-opacity="0.69"/>
+<use href="#inner" clip-path="url(#l)" fill-opacity="1"/>
+<use href="#inner" clip-path="url(#r)" fill-opacity="0.96"/>
+</svg>

@@ -1,0 +1,10 @@
+/target
+out_*/
+*.log
+
+# A separate checkout, not part of this repo
+/crates/wradio-c100-core/
+
+# Working notes live in the wiki
+/UI_FREEZE_INVESTIGATION.md
+/font.md

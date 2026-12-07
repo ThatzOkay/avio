@@ -1,0 +1,10 @@
+[package]
+name = "avio-link"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+description = "Client for the avio-link dongle: finds it on USB and talks to its control channel over TCP"
+
+[dependencies]
+avio-link-proto = { git = "https://github.com/ThatzOkay/avio-bridge" }
+nusb = "0.2.9"

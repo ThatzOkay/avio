@@ -1,0 +1,62 @@
+[package]
+name = "avio"
+version = "0.1.0"
+edition = "2024"
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.85"
+license = "GPL-3.0-or-later"
+
+[features]
+default = ["devtools"]
+devtools = ["dep:gpui-devtools", "gpui/inspector"]
+
+[dependencies]
+# The cpal feature pulls in the cpal that cpvc is built against (re-exported as `cpvc::cpal`): a separate
+# cpal would need another alsa, and only one crate may link it
+cpvc = { git = "https://github.com/ThatzOkay/cpvc", features = ["cpal"] }
+log = "0.4"
+gpui = { git = "https://github.com/ThatzOkay/gpui-fast", rev = "a5ba739a3e837f9d7df1b974fc4792e7847a8df4", features = ["profiler"] }
+gpui_platform = { git = "https://github.com/ThatzOkay/gpui-fast", rev = "a5ba739a3e837f9d7df1b974fc4792e7847a8df4", features = ["wayland", "font-kit"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "fs"] }
+gpui-devtools = { path = "vendor/gpui-devtools", optional = true }
+rust-embed = "8.14.0"
+chrono = "0.4.45"
+material-colors = "0.5.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+dirs = "7.0.0"
+gst-video = { path = "crates/gst-video" }
+aa-proto = { path = "crates/aa-proto" }
+avio-link = { path = "crates/avio-link" }
+rtl-sdr = { path = "crates/rtl-sdr" }
+welle-io-sys = { path = "crates/welle-io-sys" }
+wradio-c100-core = { version = "0.1.0" }
+nusb = { version = "0.2.9", features = ["tokio"] }
+symphonia = { version = "0.6.1", default-features = false, features = ["aac", "adpcm", "alac", "flac", "mpa", "mp3", "pcm", "vorbis", "isomp4", "ogg", "wav", "aiff", "ape", "id3v1", "id3v2"] }
+nmrs = "3.5.7"
+bluez-async = "0.9.0"
+zbus = "5.16"
+ringbuf = "0.5.3"
+signal-hook = "0.4.6"
+libc = "0.2.191"
+regex = "1.13.2"
+regex-split = "0.1.0"
+libpulse-binding = "2.30.1"
+openssl = "0.10.82"
+prost = "0.14.6"
+futures-lite = "2.6.1"
+brightness = "0.8.0"
+futures = "0.3.34"
+rand = "0.10.4"
+sysinfo = "0.40.4"
+walkdir = "2.5.0"
+id3 = "1.17.4"
+base64 = "0.22.1"
+fdk-aac-rust = "0.2.3"
+rusty_aac = "2.3.0"
+rfd = "0.18.0"
+
+[dev-dependencies]
+naga = { git = "https://github.com/ThatzOkay/wgpu", features = ["wgsl-in", "glsl-out"] }

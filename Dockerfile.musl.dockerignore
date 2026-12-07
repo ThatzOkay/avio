@@ -1,0 +1,7 @@
+target
+**/target
+out*
+.git
+.aws
+.codex
+.agents

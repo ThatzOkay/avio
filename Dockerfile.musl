@@ -1,0 +1,82 @@
+
+# ARMv7 Alpine development libraries.
+# Only files are copied from this stage; no ARM binaries are executed.
+FROM --platform=linux/arm/v7 alpine:edge AS arm-sysroot
+
+RUN apk add --no-cache \
+    dbus-dev \
+    openssl-dev \
+    musl-dev \
+    fftw-dev \
+    fontconfig-dev \
+    freetype-dev \
+    libxkbcommon-dev \
+    alsa-lib-dev pulseaudio-dev \
+    gstreamer-dev gst-plugins-base-dev \
+    librtlsdr-dev fftw-dev bzip2-dev \
+    protobuf-dev protoc
+
+# Rust compiler runs natively on x86_64.
+FROM --platform=$BUILDPLATFORM alpine:edge AS build
+
+ARG JOBS=1
+
+ENV CARGO_BUILD_JOBS=${JOBS} \
+    CARGO_BUILD_TARGET=armv7-unknown-linux-musleabihf \
+    RUSTFLAGS="-C target-feature=-crt-static -L native=/opt/arm-sysroot/usr/lib -C link-arg=-Wl,-rpath-link,/opt/arm-sysroot/usr/lib" \
+    PKG_CONFIG_ALLOW_CROSS=1 \
+    PKG_CONFIG_SYSROOT_DIR=/opt/arm-sysroot \
+    PKG_CONFIG_LIBDIR=/opt/arm-sysroot/usr/lib/pkgconfig:/opt/arm-sysroot/usr/share/pkgconfig \
+    CC_armv7_unknown_linux_musleabihf=arm-linux-musleabihf-gcc \
+    CARGO_TARGET_ARMV7_UNKNOWN_LINUX_MUSLEABIHF_LINKER=arm-linux-musleabihf-gcc \
+    CFLAGS="-I/opt/arm-sysroot/usr/include" \ 
+    CXXFLAGS="-I/opt/arm-sysroot/usr/include" \
+    LDFLAGS="-L/opt/arm-sysroot/usr/lib"
+
+RUN apk add --no-cache \
+    build-base \
+    rustup \
+    git \
+    pkgconf \
+    linux-headers \
+    curl \
+    ca-certificates \
+    bash \
+    perl \
+    cmake \
+    clang \
+    llvm \
+    lld \
+    protobuf \
+    protoc 
+
+# Install Rust and the ARMv7 musl standard library.
+RUN rustup-init -y --profile minimal --default-toolchain stable \
+    && /root/.cargo/bin/rustup target add armv7-unknown-linux-musleabihf
+
+ENV PATH="/root/.cargo/bin:${PATH}"
+
+# ARMv7 libraries and headers.
+COPY --from=arm-sysroot /usr /opt/arm-sysroot/usr
+COPY --from=arm-sysroot /lib /opt/arm-sysroot/lib
+
+# Install the musl.cc ARMv7 cross-toolchain.
+RUN curl -fsSL https://musl.cc/arm-linux-musleabihf-cross.tgz -o /tmp/cross.tgz \
+    && mkdir -p /opt/cross \
+    && tar -xzf /tmp/cross.tgz -C /opt/cross --strip-components=1 \
+    && rm /tmp/cross.tgz
+
+ENV PATH="/opt/cross/bin:${PATH}"
+
+WORKDIR /app
+COPY . .
+
+RUN --mount=type=cache,id=gpui-surface-rt-target,target=/app/target \
+    --mount=type=cache,id=gpui-surface-rt-registry,target=/root/.cargo/registry \
+    --mount=type=cache,id=gpui-surface-rt-git,target=/root/.cargo/git \
+    cargo rustc --release --locked --bin avio -- \
+        -C link-arg=-Wl,-rpath-link,/opt/arm-sysroot/usr/lib/pulseaudio \
+    && cp /app/target/armv7-unknown-linux-musleabihf/release/avio /app/avio
+
+FROM scratch AS artifact
+COPY --from=build /app/avio /
