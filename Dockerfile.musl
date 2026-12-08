@@ -33,7 +33,7 @@ ARG MUSL_TRIPLE
 
 ENV CARGO_BUILD_JOBS=${JOBS} \
     CARGO_BUILD_TARGET=${RUST_TARGET} \
-    RUSTFLAGS="-C target-feature=-crt-static -L native=/opt/sysroot/usr/lib -C link-arg=-Wl,-rpath-link,/opt/sysroot/usr/lib" \
+    RUSTFLAGS="-C target-feature=-crt-static -L native=/opt/sysroot/usr/lib -C link-arg=-fuse-ld=lld -C link-arg=-Wl,-rpath-link,/opt/sysroot/usr/lib" \
     PKG_CONFIG_ALLOW_CROSS=1 \
     PKG_CONFIG_SYSROOT_DIR=/opt/sysroot \
     PKG_CONFIG_LIBDIR=/opt/sysroot/usr/lib/pkgconfig:/opt/sysroot/usr/share/pkgconfig \
@@ -90,6 +90,20 @@ RUN --mount=type=cache,id=avio-musl-${RUST_TARGET}-target,target=/app/target \
     upper=$(echo "${lower}" | tr 'a-z' 'A-Z'); \
     export "CC_${lower}=${MUSL_TRIPLE}-gcc" "CXX_${lower}=${MUSL_TRIPLE}-g++" \
         "CARGO_TARGET_${upper}_LINKER=${MUSL_TRIPLE}-gcc"; \
+    # fdk-aac-rust-sys's test bridge assumes the 32-bit fixed point type is an int, but upstream
+    # fdk-aac makes it a long on 32-bit targets, which doesn't compile. Build against a copy where
+    # LONG is an int there too (the same width).
+    case "${RUST_TARGET}" in armv7*|i686*) \
+        cargo fetch --locked --target "${RUST_TARGET}"; \
+        crate=$(ls -d /root/.cargo/registry/src/*/fdk-aac-rust-sys-*); \
+        rev=$(sed -n 's/^const DEFAULT_UPSTREAM_REVISION: &str = "\(.*\)";/\1/p' "$crate/build.rs"); \
+        git init -q /opt/fdk-aac && git -C /opt/fdk-aac fetch -q --depth=1 https://github.com/mstorsjo/fdk-aac.git "$rev" \
+            && git -C /opt/fdk-aac checkout -q --detach FETCH_HEAD \
+            && git -C /opt/fdk-aac apply --whitespace=nowarn "$crate/build-support/test-bridge.patch"; \
+        sed -i 's/typedef signed long LONG;/typedef signed int LONG;/; s/typedef unsigned long ULONG;/typedef unsigned int ULONG;/' \
+            /opt/fdk-aac/libSYS/include/machine_type.h; \
+        export FDK_AAC_SOURCE_DIR=/opt/fdk-aac ;; \
+    esac; \
     cargo rustc --release --locked --bin avio -- \
         -C link-arg=-Wl,-rpath-link,/opt/sysroot/usr/lib/pulseaudio \
     && cargo build --release --locked -p gst-video --bin gst-host \

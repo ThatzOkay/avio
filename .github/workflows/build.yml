@@ -75,6 +75,8 @@ jobs:
   # so these are expected to fail until it is ported; they don't hold up the release.
   desktop:
     name: ${{ matrix.name }}
+    # Not on pull requests: they fail until the app is ported, which only adds noise there
+    if: github.event_name != 'pull_request'
     runs-on: ${{ matrix.os }}
     continue-on-error: true
     strategy:
