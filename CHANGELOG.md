@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.3](https://github.com/ThatzOkay/avio/compare/v0.1.2...v0.1.3) - 2026-12-08
+
+### Added
+
+- *(settings)* updates tab that installs releases, and a dev version string
+
+### Fixed
+
+- *(store)* keep state pushed before the store is initialised
+
 ## [0.1.2](https://github.com/ThatzOkay/avio/compare/v0.1.1...v0.1.2) - 2026-12-08
 
 ### Fixed
