@@ -29,12 +29,15 @@ mod shared;
 mod store;
 mod theme;
 mod usb;
+mod update;
 mod usb_media;
 mod utils;
+mod version;
 mod video;
 mod window;
 
 fn main() {
+    update::clean_up();
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
