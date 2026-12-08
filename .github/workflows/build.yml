@@ -108,7 +108,7 @@ jobs:
 
       - name: Build
         shell: bash
-        run: cargo build --release --locked --target ${{ matrix.target }} --bin avio --bin gst-host
+        run: cargo build --release --locked --target ${{ matrix.target }} -p avio -p gst-video --bins
 
       - name: Package
         shell: bash
