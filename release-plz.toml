@@ -3,6 +3,8 @@
 [workspace]
 # Nothing here goes to crates.io
 publish = false
+# The crates are `publish = false`, which release-plz only releases when it works from git tags
+git_only = true
 git_release_enable = true
 git_tag_enable = true
 changelog_update = true
