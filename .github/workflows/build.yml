@@ -1,0 +1,134 @@
+name: Build
+
+on:
+  # From the Release workflow, with the tag to attach the builds to
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        default: ""
+  # By hand, to try the builds without a release (they end up as workflow artifacts)
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/build.yml
+      - Dockerfile.musl
+      - build-musl.sh
+
+permissions:
+  contents: write
+
+jobs:
+  # Linux on musl, for all four architectures, cross-compiled in Docker (see Dockerfile.musl)
+  musl:
+    name: linux-musl-${{ matrix.arch }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: armv7, platform: linux/arm/v7, target: armv7-unknown-linux-musleabihf, musl: arm-linux-musleabihf }
+          - { arch: arm64, platform: linux/arm64/v8, target: aarch64-unknown-linux-musl, musl: aarch64-linux-musl }
+          - { arch: x86, platform: linux/386, target: i686-unknown-linux-musl, musl: i686-linux-musl }
+          - { arch: x86_64, platform: linux/amd64, target: x86_64-unknown-linux-musl, musl: x86_64-linux-musl }
+    steps:
+      - uses: actions/checkout@v4
+
+      # The Alpine package step of the Arm sysroots runs under emulation
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.musl
+          target: artifact
+          outputs: type=local,dest=out
+          build-args: |
+            SYSROOT_PLATFORM=${{ matrix.platform }}
+            RUST_TARGET=${{ matrix.target }}
+            MUSL_TRIPLE=${{ matrix.musl }}
+            JOBS=4
+          cache-from: type=gha,scope=musl-${{ matrix.arch }}
+          cache-to: type=gha,scope=musl-${{ matrix.arch }},mode=max
+
+      - name: Package
+        run: |
+          name="avio-${{ inputs.tag || github.sha }}-linux-musl-${{ matrix.arch }}"
+          mkdir "$name"
+          cp out/avio out/gst-host LICENSE "$name"/
+          tar -czf "$name.tar.gz" "$name"
+          echo "ARCHIVE=$name.tar.gz" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-musl-${{ matrix.arch }}
+          path: ${{ env.ARCHIVE }}
+
+      - name: Attach to the release
+        if: inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ inputs.tag }}" "$ARCHIVE" --clobber
+
+  # Windows and macOS. The app still depends on Linux-only crates (BlueZ, NetworkManager, PulseAudio),
+  # so these are expected to fail until it is ported; they don't hold up the release.
+  desktop:
+    name: ${{ matrix.name }}
+    # Not on pull requests: they fail until the app is ported, which only adds noise there
+    if: github.event_name != 'pull_request'
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x86_64, os: windows-2025, target: x86_64-pc-windows-msvc, ext: .exe }
+          - { name: macos-arm64, os: macos-15, target: aarch64-apple-darwin, ext: "" }
+          - { name: macos-x86_64, os: macos-15-intel, target: x86_64-apple-darwin, ext: "" }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools (macOS)
+        if: runner.os == 'macOS'
+        run: brew install pkg-config protobuf gstreamer fftw librtlsdr
+
+      - name: Install tools (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install -y protoc pkgconfiglite gstreamer gstreamer-devel
+          "PKG_CONFIG_PATH=C:\gstreamer\1.0\msvc_x86_64\lib\pkgconfig" | Out-File -Append $env:GITHUB_ENV
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Build
+        shell: bash
+        run: cargo build --release --locked --target ${{ matrix.target }} -p avio -p gst-video --bins
+
+      - name: Package
+        shell: bash
+        run: |
+          name="avio-${{ inputs.tag || github.sha }}-${{ matrix.name }}"
+          mkdir "$name"
+          cp "target/${{ matrix.target }}/release/avio${{ matrix.ext }}" "target/${{ matrix.target }}/release/gst-host${{ matrix.ext }}" LICENSE "$name"/
+          if [ "$RUNNER_OS" = Windows ]; then 7z a "$name.zip" "$name" >/dev/null; echo "ARCHIVE=$name.zip" >> "$GITHUB_ENV"
+          else tar -czf "$name.tar.gz" "$name"; echo "ARCHIVE=$name.tar.gz" >> "$GITHUB_ENV"; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ env.ARCHIVE }}
+
+      - name: Attach to the release
+        if: inputs.tag != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ inputs.tag }}" "$ARCHIVE" --clobber

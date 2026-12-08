@@ -1,0 +1,41 @@
+# release-plz: opens a release PR from the Conventional Commits since the last release, and when that
+# is merged tags it, writes the GitHub release and (through the Release workflow) attaches the builds.
+[workspace]
+# Nothing here goes to crates.io
+publish = false
+git_release_enable = true
+git_tag_enable = true
+changelog_update = true
+semver_check = false
+pr_labels = ["release"]
+
+[[package]]
+name = "avio"
+git_tag_name = "v{{ version }}"
+git_release_name = "v{{ version }}"
+changelog_path = "CHANGELOG.md"
+
+# The path crates are parts of the app, they don't get releases of their own
+[[package]]
+name = "aa-proto"
+release = false
+
+[[package]]
+name = "avio-link"
+release = false
+
+[[package]]
+name = "gpui-devtools"
+release = false
+
+[[package]]
+name = "gst-video"
+release = false
+
+[[package]]
+name = "rtl-sdr"
+release = false
+
+[[package]]
+name = "welle-io-sys"
+release = false

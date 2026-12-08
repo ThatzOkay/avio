@@ -1,7 +1,15 @@
+# Builds against musl (Alpine) for one target, cross-compiled natively on an x86_64 host.
+# The target comes from build args (build-musl.sh has the values for each architecture):
+#   SYSROOT_PLATFORM  the Docker platform whose Alpine packages are linked against
+#   RUST_TARGET       the Rust target triple
+#   MUSL_TRIPLE       the musl.cc cross toolchain (<triple>-cross) and its gcc prefix
+ARG SYSROOT_PLATFORM=linux/arm/v7
+ARG RUST_TARGET=armv7-unknown-linux-musleabihf
+ARG MUSL_TRIPLE=arm-linux-musleabihf
 
-# ARMv7 Alpine development libraries.
-# Only files are copied from this stage; no ARM binaries are executed.
-FROM --platform=linux/arm/v7 alpine:edge AS arm-sysroot
+# Alpine development libraries for the target.
+# Only files are copied from this stage; no target binaries are executed.
+FROM --platform=${SYSROOT_PLATFORM} alpine:edge AS sysroot
 
 RUN apk add --no-cache \
     dbus-dev \
@@ -20,18 +28,18 @@ RUN apk add --no-cache \
 FROM --platform=$BUILDPLATFORM alpine:edge AS build
 
 ARG JOBS=1
+ARG RUST_TARGET
+ARG MUSL_TRIPLE
 
 ENV CARGO_BUILD_JOBS=${JOBS} \
-    CARGO_BUILD_TARGET=armv7-unknown-linux-musleabihf \
-    RUSTFLAGS="-C target-feature=-crt-static -L native=/opt/arm-sysroot/usr/lib -C link-arg=-Wl,-rpath-link,/opt/arm-sysroot/usr/lib" \
+    CARGO_BUILD_TARGET=${RUST_TARGET} \
+    RUSTFLAGS="-C target-feature=-crt-static -L native=/opt/sysroot/usr/lib -C link-arg=-B/opt/lld-bin -C link-arg=-Wl,-rpath-link,/opt/sysroot/usr/lib" \
     PKG_CONFIG_ALLOW_CROSS=1 \
-    PKG_CONFIG_SYSROOT_DIR=/opt/arm-sysroot \
-    PKG_CONFIG_LIBDIR=/opt/arm-sysroot/usr/lib/pkgconfig:/opt/arm-sysroot/usr/share/pkgconfig \
-    CC_armv7_unknown_linux_musleabihf=arm-linux-musleabihf-gcc \
-    CARGO_TARGET_ARMV7_UNKNOWN_LINUX_MUSLEABIHF_LINKER=arm-linux-musleabihf-gcc \
-    CFLAGS="-I/opt/arm-sysroot/usr/include" \ 
-    CXXFLAGS="-I/opt/arm-sysroot/usr/include" \
-    LDFLAGS="-L/opt/arm-sysroot/usr/lib"
+    PKG_CONFIG_SYSROOT_DIR=/opt/sysroot \
+    PKG_CONFIG_LIBDIR=/opt/sysroot/usr/lib/pkgconfig:/opt/sysroot/usr/share/pkgconfig \
+    CFLAGS="-I/opt/sysroot/usr/include" \
+    CXXFLAGS="-I/opt/sysroot/usr/include" \
+    LDFLAGS="-L/opt/sysroot/usr/lib"
 
 RUN apk add --no-cache \
     build-base \
@@ -48,35 +56,58 @@ RUN apk add --no-cache \
     llvm \
     lld \
     protobuf \
-    protoc 
+    protoc
 
-# Install Rust and the ARMv7 musl standard library.
+# Install Rust and the standard library for the target.
 RUN rustup-init -y --profile minimal --default-toolchain stable \
-    && /root/.cargo/bin/rustup target add armv7-unknown-linux-musleabihf
+    && /root/.cargo/bin/rustup target add ${RUST_TARGET}
 
 ENV PATH="/root/.cargo/bin:${PATH}"
 
-# ARMv7 libraries and headers.
-COPY --from=arm-sysroot /usr /opt/arm-sysroot/usr
-COPY --from=arm-sysroot /lib /opt/arm-sysroot/lib
+# Libraries and headers for the target.
+COPY --from=sysroot /usr /opt/sysroot/usr
+COPY --from=sysroot /lib /opt/sysroot/lib
 
-# Install the musl.cc ARMv7 cross-toolchain.
-RUN curl -fsSL https://musl.cc/arm-linux-musleabihf-cross.tgz -o /tmp/cross.tgz \
+# Install the musl.cc cross toolchain. The GitHub runners can't reach musl.cc, so it comes from a
+# mirror in this repo's "toolchains" release, with musl.cc as the fallback.
+RUN (curl -fsSL --retry 5 https://github.com/ThatzOkay/avio/releases/download/toolchains/${MUSL_TRIPLE}-cross.tgz -o /tmp/cross.tgz \
+        || curl -fsSL --retry 3 https://musl.cc/${MUSL_TRIPLE}-cross.tgz -o /tmp/cross.tgz) \
     && mkdir -p /opt/cross \
     && tar -xzf /tmp/cross.tgz -C /opt/cross --strip-components=1 \
     && rm /tmp/cross.tgz
 
 ENV PATH="/opt/cross/bin:${PATH}"
 
+# The musl.cc binutils are too old for the .relr.dyn sections in Alpine's libraries, so gcc links with
+# lld instead: -B/opt/lld-bin makes it find this `ld` first
+RUN mkdir -p /opt/lld-bin && ln -s /usr/bin/ld.lld /opt/lld-bin/ld
+
 WORKDIR /app
 COPY . .
 
-RUN --mount=type=cache,id=gpui-surface-rt-target,target=/app/target \
-    --mount=type=cache,id=gpui-surface-rt-registry,target=/root/.cargo/registry \
-    --mount=type=cache,id=gpui-surface-rt-git,target=/root/.cargo/git \
+# cc-rs and cargo find the cross compiler through variables named after the target
+RUN --mount=type=cache,id=avio-musl-${RUST_TARGET}-target,target=/app/target \
+    --mount=type=cache,id=avio-musl-registry,target=/root/.cargo/registry \
+    --mount=type=cache,id=avio-musl-git,target=/root/.cargo/git \
+    set -eu; \
+    lower=$(echo "${RUST_TARGET}" | tr '-' '_'); \
+    upper=$(echo "${lower}" | tr 'a-z' 'A-Z'); \
+    export "CC_${lower}=${MUSL_TRIPLE}-gcc" "CXX_${lower}=${MUSL_TRIPLE}-g++" \
+        "CARGO_TARGET_${upper}_LINKER=${MUSL_TRIPLE}-gcc"; \
+    # fdk-aac-rust-sys's test bridge assumes the 32-bit fixed point type is an int, but upstream
+    # fdk-aac makes it a long on 32-bit targets, so it doesn't compile there. Cast in the bridge, in
+    # the unpacked crate source.
+    case "${RUST_TARGET}" in armv7*|i686*) \
+        cargo fetch --locked --target "${RUST_TARGET}"; \
+        bridge=$(ls /root/.cargo/registry/src/*/fdk-aac-rust-sys-*/build-support/qmf-test-wrapper.bridge); \
+        sed -i 's/&state, output + static_cast<size_t>(frame) \* frame_length,/\&state, reinterpret_cast<FIXP_DBL *>(output) + static_cast<size_t>(frame) * frame_length,/; s/fMultDiv2(left\[i\], right\[i\])/fMultDiv2(static_cast<FIXP_DBL>(left[i]), static_cast<FIXP_DBL>(right[i]))/' "$bridge"; \
+        grep -q reinterpret_cast "$bridge" && grep -q 'static_cast<FIXP_DBL>(left' "$bridge" ;; \
+    esac; \
     cargo rustc --release --locked --bin avio -- \
-        -C link-arg=-Wl,-rpath-link,/opt/arm-sysroot/usr/lib/pulseaudio \
-    && cp /app/target/armv7-unknown-linux-musleabihf/release/avio /app/avio
+        -C link-arg=-Wl,-rpath-link,/opt/sysroot/usr/lib/pulseaudio \
+    && cargo build --release --locked -p gst-video --bin gst-host \
+    && cp /app/target/${RUST_TARGET}/release/avio /app/target/${RUST_TARGET}/release/gst-host /app/
 
+# `docker build --target artifact --output out .` writes just the app and its gst-host sidecar
 FROM scratch AS artifact
-COPY --from=build /app/avio /
+COPY --from=build /app/avio /app/gst-host /

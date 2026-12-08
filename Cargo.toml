@@ -2,6 +2,11 @@
 name = "avio"
 version = "0.1.0"
 edition = "2024"
+description = "Android Auto head unit app for Linux"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/ThatzOkay/avio"
+# Released as a tag, changelog and GitHub release with binaries, not as a crate
+publish = false
 
 [workspace.package]
 edition = "2024"
