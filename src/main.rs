@@ -5,10 +5,18 @@ use crate::router::AppRouter;
 mod app;
 mod assets;
 mod audio;
+#[cfg(target_os = "linux")]
+mod bluetooth;
+#[cfg(not(target_os = "linux"))]
+#[path = "bluetooth_unsupported.rs"]
 mod bluetooth;
 mod commands;
 mod components;
 mod debug;
+#[cfg(target_os = "linux")]
+mod network;
+#[cfg(not(target_os = "linux"))]
+#[path = "network_unsupported.rs"]
 mod network;
 mod pages;
 mod paths;
