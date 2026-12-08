@@ -139,7 +139,7 @@ pub fn about(window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
             ("Source code", "https://github.com/ThatzOkay/avio".to_string()),
             ("License", "GPL-3.0-or-later".to_string()),
             ("Warranty", "None, to the extent permitted by law".to_string()),
-            ("Version", env!("CARGO_PKG_VERSION").to_string()),
+            ("Version", crate::version::display()),
             (
                 "Build",
                 format!(
