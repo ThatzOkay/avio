@@ -68,8 +68,10 @@ ENV PATH="/root/.cargo/bin:${PATH}"
 COPY --from=sysroot /usr /opt/sysroot/usr
 COPY --from=sysroot /lib /opt/sysroot/lib
 
-# Install the musl.cc cross toolchain.
-RUN curl -fsSL https://musl.cc/${MUSL_TRIPLE}-cross.tgz -o /tmp/cross.tgz \
+# Install the musl.cc cross toolchain. The GitHub runners can't reach musl.cc, so it comes from a
+# mirror in this repo's "toolchains" release, with musl.cc as the fallback.
+RUN (curl -fsSL --retry 5 https://github.com/ThatzOkay/avio/releases/download/toolchains/${MUSL_TRIPLE}-cross.tgz -o /tmp/cross.tgz \
+        || curl -fsSL --retry 3 https://musl.cc/${MUSL_TRIPLE}-cross.tgz -o /tmp/cross.tgz) \
     && mkdir -p /opt/cross \
     && tar -xzf /tmp/cross.tgz -C /opt/cross --strip-components=1 \
     && rm /tmp/cross.tgz
