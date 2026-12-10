@@ -11,7 +11,6 @@ use std::{
 };
 
 static SINK: OnceLock<SyncSender<String>> = OnceLock::new();
-static LOGGER: FrameLogger = FrameLogger;
 static ORIGIN: OnceLock<Instant> = OnceLock::new();
 static DROPPED: AtomicU64 = AtomicU64::new(0);
 
@@ -40,9 +39,6 @@ pub fn init() {
         .expect("Failed to start UI trace writer");
     let _ = ORIGIN.set(Instant::now());
     let _ = SINK.set(tx);
-    if log::set_logger(&LOGGER).is_ok() {
-        log::set_max_level(log::LevelFilter::Info);
-    }
     event("trace_start");
 }
 
@@ -97,17 +93,4 @@ impl Drop for Span {
             ));
         }
     }
-}
-
-struct FrameLogger;
-impl log::Log for FrameLogger {
-    fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
-        metadata.target() == "gpui_frame_timing"
-    }
-    fn log(&self, record: &log::Record<'_>) {
-        if self.enabled(record.metadata()) {
-            event(&record.args().to_string());
-        }
-    }
-    fn flush(&self) {}
 }

@@ -190,7 +190,7 @@ pub fn about(window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
             "debug-mode",
             "icons/mdi/bug-outline.svg",
             "Debug mode",
-            "Trace what the USB, Android Auto and audio code is doing on the console.",
+            "Trace what the app and its libraries are doing, on the console and in a log file.",
             false,
             Some(
                 switch("debug-switch", debug, true, colors, |checked, cx| {
