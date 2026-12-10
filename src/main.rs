@@ -1,4 +1,4 @@
-use gpui::{App, AppContext, Bounds, TitlebarOptions, WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions, point, px, size};
+use gpui::{App, AppContext, TaskExt, Bounds, TitlebarOptions, WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions, point, px, size};
 
 use crate::router::AppRouter;
 
@@ -166,7 +166,7 @@ fn main() {
                     }),
                     ..Default::default()
                 },
-                |window, cx| {
+                move |window, cx| {
                     cx.new(|cx| {
                         cx.observe(&router, |_, _, cx| {
                             store::perf_store::capture::event("router_observer notify_root");
@@ -194,7 +194,7 @@ fn main() {
                     })
                 },
             )
-            .expect("Failed to open window");
+            .detach_and_log_err(cx);
 
             cx.activate(true);
 
