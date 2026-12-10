@@ -48,5 +48,5 @@ path = "src/lib.rs"
 
 [dependencies.gpui]
 git = "https://github.com/ThatzOkay/gpui-fast"
-rev = "a5ba739a3e837f9d7df1b974fc4792e7847a8df4"
+branch = "main"
 features = ["inspector"]

@@ -22,8 +22,8 @@ devtools = ["dep:gpui-devtools", "gpui/inspector"]
 # cpal would need another alsa, and only one crate may link it
 cpvc = { git = "https://github.com/ThatzOkay/cpvc", features = ["cpal"] }
 log = "0.4"
-gpui = { git = "https://github.com/ThatzOkay/gpui-fast", rev = "a5ba739a3e837f9d7df1b974fc4792e7847a8df4", features = ["profiler"] }
-gpui_platform = { git = "https://github.com/ThatzOkay/gpui-fast", rev = "a5ba739a3e837f9d7df1b974fc4792e7847a8df4", features = ["wayland", "font-kit"] }
+gpui = { git = "https://github.com/ThatzOkay/gpui-fast", branch = "main", features = ["profiler"] }
+gpui_platform = { git = "https://github.com/ThatzOkay/gpui-fast", branch = "main", features = ["wayland", "font-kit"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "fs"] }
 gpui-devtools = { path = "vendor/gpui-devtools", optional = true }
 rust-embed = "8.14.0"
