@@ -630,7 +630,7 @@ dependencies = [
 
 [[package]]
 name = "avio"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "aa-proto",
  "avio-link",

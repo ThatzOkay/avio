@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.4](https://github.com/ThatzOkay/avio/compare/v0.1.3...v0.1.4) - 2026-12-12
+
+### Added
+
+- *(dongle)* wait for the dongle's phone event and add a Dongle settings page
+- *(debug)* write library log output to a debug log file
+
+### Other
+
+- drop the Microsoft apt source before apt-get update
+- *(deps)* track gpui-fast main instead of a pinned rev
+
 ## [0.1.3](https://github.com/ThatzOkay/avio/compare/v0.1.2...v0.1.3) - 2026-12-08
 
 ### Added
