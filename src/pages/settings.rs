@@ -9,7 +9,7 @@ use crate::{
     components::settings::{
         nav_item::nav_item, pages::{
             about::about, android_auto::android_auto, bluetooth::bluetooth,
-            connected_devices::connected_devices, display::display, network::network,
+            connected_devices::connected_devices, dongle::dongle, display::display, network::network,
             radio::radio, sound::sound, updates::updates,
         },
     }, ease_out_cubic, theme::colors,
@@ -55,6 +55,12 @@ static CATEGORIES: &[SettingsCategory] = &[
         label: "Connected Devices",
         icon: "icons/mdi/cellphone.svg",
         page: page!(connected_devices),
+    },
+    SettingsCategory {
+        id: "dongle",
+        label: "Dongle",
+        icon: "icons/mdi/car-info.svg",
+        page: page!(dongle),
     },
     SettingsCategory {
         id: "bluetooth",
