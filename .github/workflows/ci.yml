@@ -20,6 +20,9 @@ jobs:
 
       - name: Install system libraries
         run: |
+          # The runner image ships a packages.microsoft.com source that can
+          # return 403 and fail `apt-get update`; nothing here needs it.
+          sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             pkg-config protobuf-compiler perl cmake clang \
