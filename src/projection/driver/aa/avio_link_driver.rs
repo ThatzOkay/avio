@@ -18,10 +18,64 @@ use super::wired_driver::run_session;
 /// Pause before the next attempt after a session or a failed open.
 const RETRY: Duration = Duration::from_secs(3);
 
+/// How long the wait for a phone listens before it checks that the dongle is still plugged in.
+const WATCH_SLICE: Duration = Duration::from_secs(5);
+
 static RUNNING: AtomicBool = AtomicBool::new(false);
+// Set once the dongle turned out not to report phone changes (older firmware): back to asking
+// for a session over and over
+static NO_PHONE_EVENTS: AtomicBool = AtomicBool::new(false);
+
+/// What `wait_for_phone` found.
+enum Presence {
+    /// A phone is attached, or the dongle cannot tell: try for a session.
+    TryNow,
+    /// The dongle was unplugged.
+    DongleGone,
+}
+
+/// Blocks until the dongle reports a phone, so a session is only asked for (which resets the
+/// phone) when there is one to serve. Falls back to trying right away on a dongle that cannot
+/// report it.
+fn wait_for_phone() -> Presence {
+    let dongle_present = || matches!(avio_link::find(), Ok(Some(_)));
+    if !dongle_present() {
+        return Presence::DongleGone;
+    }
+    if NO_PHONE_EVENTS.load(Ordering::Relaxed) {
+        return Presence::TryNow;
+    }
+    let Ok(key) = avio_link::load_or_create_key(&key_path()) else {
+        return Presence::TryNow;
+    };
+    let (mut watcher, state) = match avio_link::watch_phone(&key, Duration::from_secs(5)) {
+        Ok(watching) => watching,
+        Err(e) => {
+            eprintln!("[AA avio-link] dongle does not report phone changes, polling: {e}");
+            NO_PHONE_EVENTS.store(true, Ordering::Relaxed);
+            return Presence::TryNow;
+        }
+    };
+    if state != avio_link::PhoneState::None {
+        return Presence::TryNow;
+    }
+    crate::debug_log!("[AA avio-link] waiting for a phone on the dongle");
+    loop {
+        match watcher.next(WATCH_SLICE) {
+            Ok(Some(avio_link::PhoneState::None)) | Ok(None) => {
+                if !dongle_present() {
+                    return Presence::DongleGone;
+                }
+            }
+            Ok(Some(_)) => return Presence::TryNow,
+            // The connection broke: the dongle may have been replugged, look again.
+            Err(_) => return if dongle_present() { Presence::TryNow } else { Presence::DongleGone },
+        }
+    }
+}
 
 /// `AVIO_LINK_KEY` or `<config dir>/avio/avio-link.key`.
-fn key_path() -> PathBuf {
+pub(crate) fn key_path() -> PathBuf {
     std::env::var_os("AVIO_LINK_KEY")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
@@ -92,6 +146,10 @@ pub async fn connect_avio_link() {
         return;
     }
     loop {
+        match tokio::task::spawn_blocking(wait_for_phone).await {
+            Ok(Presence::DongleGone) => break,
+            Ok(Presence::TryNow) | Err(_) => {}
+        }
         match tokio::task::spawn_blocking(open_tunnel).await {
             Ok(Ok(socket)) => {
                 let car_address = tokio::task::spawn_blocking(dongle_address).await.ok().flatten();
@@ -105,12 +163,6 @@ pub async fn connect_avio_link() {
             }
             Ok(Err(e)) => eprintln!("[AA avio-link] no session: {e}"),
             Err(e) => eprintln!("[AA avio-link] tunnel task failed: {e}"),
-        }
-        let present = tokio::task::spawn_blocking(|| matches!(avio_link::find(), Ok(Some(_))))
-            .await
-            .unwrap_or(false);
-        if !present {
-            break;
         }
         tokio::time::sleep(RETRY).await;
     }

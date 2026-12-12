@@ -7,3 +7,4 @@ pub mod android_auto;
 pub mod display;
 pub mod network;
 pub mod updates;
+pub mod dongle;

@@ -11,7 +11,7 @@ use avio_link_proto::{
     auth::Key,
     client::Init,
     commands::{
-        android::{self, AndroidCommand, BluetoothPair, PAIR_TIMEOUT, PairStatus, PhoneState},
+        android::{self, AndroidCommand, BluetoothPair, PAIR_TIMEOUT, PairStatus},
         system::{self, SystemCommand},
     },
 };
@@ -19,6 +19,7 @@ use nusb::{DeviceInfo, MaybeFuture};
 
 pub use avio_link_proto::{
     client::{Connection, DataReader, DataWriter},
+    commands::android::PhoneState,
     shared::PROTO_VERSION,
 };
 
@@ -100,6 +101,31 @@ pub fn connect_android(key: &Key, timeout: Duration) -> io::Result<(DataReader, 
     dongle.into_data()
 }
 
+/// A connection to the dongle that reports phone state changes, so nobody has to poll for a
+/// phone. Needs firmware that knows `PhoneEvents`; an older one fails [`watch_phone`].
+pub struct PhoneWatcher {
+    dongle: Connection,
+}
+
+/// Subscribes to the dongle's phone state; returns the watcher and the state right now.
+pub fn watch_phone(key: &Key, timeout: Duration) -> io::Result<(PhoneWatcher, PhoneState)> {
+    let mut dongle = connect(key, timeout)?;
+    let state = dongle.watch_phone()?;
+    Ok((PhoneWatcher { dongle }, state))
+}
+
+impl PhoneWatcher {
+    /// Waits up to `wait` for the phone state to change; `None` when it did not.
+    pub fn next(&mut self, wait: Duration) -> io::Result<Option<PhoneState>> {
+        self.dongle.set_timeout(wait)?;
+        match self.dongle.next_phone_event() {
+            Ok(state) => Ok(Some(state)),
+            Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+}
+
 /// What the dongle answered to a Bluetooth pairing request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PairResult {
@@ -131,6 +157,13 @@ pub fn bluetooth_address(key: &Key, timeout: Duration) -> io::Result<Option<Stri
     let answer = dongle.request(android::COMMAND_TYPE, AndroidCommand::BluetoothAddress as u8, &[])?;
     let text = String::from_utf8_lossy(&answer.payload).trim().to_owned();
     Ok((!text.is_empty()).then_some(text))
+}
+
+/// Has the dongle reset its phone side (the phone is dropped and re-armed for a fresh session).
+pub fn reset_session(key: &Key, timeout: Duration) -> io::Result<()> {
+    let mut dongle = connect(key, timeout)?;
+    dongle.request(android::COMMAND_TYPE, AndroidCommand::ResetSession as u8, &[])?;
+    Ok(())
 }
 
 /// Asks the dongle for its firmware, kernel, uptime and phone state.
